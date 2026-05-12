@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Editor de CSV</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #273449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-strong: #0ea5e9;
+    --danger: #f87171;
+    --ok: #4ade80;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: var(--panel);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, .filelabel {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  button:hover, .filelabel:hover { background: #31425b; border-color: #475569; }
+  button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #04222e; font-weight: 600; }
+  button.primary:hover { background: var(--accent); }
+  button.danger { color: var(--danger); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  input[type="file"] { display: none; }
+  .hint { color: var(--muted); font-size: 12px; }
+  main { padding: 16px 20px 80px; }
+  .empty {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--muted);
+    margin-top: 24px;
+  }
+  .empty.drag { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,.06); }
+  .empty strong { color: var(--text); display: block; font-size: 16px; margin-bottom: 6px; }
+  .view-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--border); border-bottom: none;
+    border-radius: 10px 10px 0 0; padding: 8px 12px; font-size: 12px; color: var(--muted);
+  }
+  .view-bar.hidden { display: none; }
+  .view-bar button { padding: 4px 10px; font-size: 12px; }
+  .table-wrap {
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    max-height: calc(100vh - 230px);
+  }
+  .view-bar:not(.hidden) + .table-wrap { border-radius: 0 0 10px 10px; }
+  table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+  th, td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0; }
+  th:last-child, td:last-child { border-right: none; }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--panel-2);
+    z-index: 10;
+    vertical-align: top;
+  }
+  th.rownum, td.rownum {
+    position: sticky;
+    left: 0;
+    background: var(--panel-2);
+    z-index: 5;
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    padding: 0;
+    min-width: 48px;
+    user-select: none;
+  }
+  thead th.rownum { z-index: 15; padding: 4px 8px; }
+  .colhead { display: flex; flex-direction: column; min-width: 150px; }
+  .colhead-top { display: flex; align-items: center; gap: 4px; padding: 6px 6px 0; }
+  .colhead input {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    padding: 5px 6px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    min-width: 60px;
+  }
+  .colhead input:focus { outline: none; border-color: var(--accent); }
+  .colhead-actions { display: flex; gap: 2px; padding: 4px 6px 6px; }
+  .iconbtn {
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .iconbtn:hover { background: #31425b; color: var(--text); }
+  .iconbtn.danger:hover { color: var(--danger); }
+  td.rownum .iconbtn { width: 100%; padding: 6px 4px; }
+  td input {
+    width: 100%;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text);
+    padding: 6px 8px;
+    font-size: 13px;
+    font-family: inherit;
+    min-width: 150px;
+  }
+  td input:focus { outline: none; background: var(--panel); border-color: var(--accent); }
+  tbody tr:nth-child(even) td { background: rgba(255,255,255,.015); }
+  tbody tr:hover td { background: rgba(56,189,248,.05); }
+  tbody tr:hover td.rownum { background: #31425b; }
+  .footer-bar { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .stats { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .2s;
+    pointer-events: none;
+    z-index: 50;
+    max-width: 90vw;
+  }
+  .toast.show { opacity: 1; }
+  kbd {
+    background: var(--panel-2); border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 4px; padding: 1px 5px; font-size: 11px; font-family: ui-monospace, monospace;
+  }
+  /* ----- Modal "Poblar columna" ----- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55);
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+  }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; width: min(470px, 96vw); max-height: 92vh; overflow: auto;
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 15px; }
+  .modal label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+  .modal input, .modal select, .modal textarea {
+    width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); padding: 8px; font-size: 13px; font-family: inherit;
+  }
+  .modal input:focus, .modal select:focus, .modal textarea:focus { outline: none; border-color: var(--accent); }
+  .modal textarea { min-height: 84px; resize: vertical; }
+  .modal .row2 { display: flex; gap: 10px; }
+  .modal .row2 > div { flex: 1; }
+  .modal .scope { display: flex; gap: 18px; margin-top: 6px; }
+  .modal .scope label { display: flex; align-items: center; gap: 6px; color: var(--text); margin: 0; font-size: 13px; }
+  .modal .scope input { width: auto; }
+  .modal .note { font-size: 12px; color: var(--muted); margin: 10px 0 0; line-height: 1.45; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📝 Editor de CSV</h1>
+  <div class="toolbar">
+    <label class="filelabel" for="fileInput">📂 Subir CSV…</label>
+    <input type="file" id="fileInput" accept=".csv,text/csv" />
+    <button id="addColBtn" disabled>＋ Columna</button>
+    <button id="addRowBtn" disabled>＋ Fila</button>
+    <button id="downloadBtn" class="primary" disabled>⬇ Descargar CSV</button>
+    <button id="clearBtn" class="danger" disabled>Limpiar</button>
+  </div>
+  <span class="hint">Todo se procesa en tu navegador — nada se sube a ningún servidor.</span>
+</header>
+
+<main>
+  <div id="empty" class="empty">
+    <strong>Arrastra aquí tu archivo .csv</strong>
+    o usa el botón <em>“Subir CSV…”</em>. También puedes empezar de cero con <em>“＋ Columna”</em>.
+  </div>
+
+  <div id="editor" style="display:none">
+    <div id="viewBar" class="view-bar hidden"></div>
+    <div class="table-wrap">
+      <table id="grid">
+        <thead><tr id="headRow"></tr></thead>
+        <tbody id="bodyRows"></tbody>
+      </table>
+    </div>
+    <div class="footer-bar">
+      <button id="addColBtn2">＋ Columna</button>
+      <button id="addRowBtn2">＋ Fila</button>
+      <span class="stats" id="stats"></span>
+    </div>
+    <p class="hint" style="margin-top:10px">
+      Clic en una celda para editar · <kbd>Tab</kbd>/<kbd>Enter</kbd> para moverte ·
+      el nombre de la columna se edita en la cabecera · 🪄 poblar columna en masa · 🗑 eliminar columna ·
+      <kbd>Ctrl</kbd>+<kbd>S</kbd> descarga.
+    </p>
+  </div>
+</main>
+
+<!-- Modal: poblar columna en masa -->
+<div class="modal-backdrop" id="fillModal">
+  <div class="modal">
+    <h3 id="fillTitle">Poblar columna</h3>
+    <label for="fillMode">¿Con qué la lleno?</label>
+    <select id="fillMode">
+      <option value="fixed">Un valor fijo (el mismo en todas)</option>
+      <option value="seq">Secuencia numérica (1, 2, 3…)</option>
+      <option value="randint">Entero aleatorio entre un rango</option>
+      <option value="randfloat">Decimal aleatorio entre un rango</option>
+      <option value="list">Elegir de una lista de valores</option>
+      <option value="dateseq">Fecha secuencial (desde una fecha, paso en días)</option>
+      <option value="daterand">Fecha aleatoria entre dos fechas</option>
+      <option value="clear">Vaciar la columna</option>
+    </select>
+    <div id="fillFields"></div>
+    <label>Aplicar a</label>
+    <div class="scope">
+      <label><input type="radio" name="fillScope" value="all" checked> Todas las filas</label>
+      <label><input type="radio" name="fillScope" value="empty"> Solo celdas vacías</label>
+    </div>
+    <div class="modal-actions">
+      <button id="fillCancel">Cancelar</button>
+      <button id="fillApply" class="primary">Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* ================= Estado ================= */
+let columns = [];        // [{ name: string }]
+let rows = [];           // [ [v0, v1, ...] ]  alineado por índice con columns
+let fileName = "datos.csv";
+
+const VIEW_STEP = 100;   // cuántas filas se añaden a la vista cada vez
+let viewLimit = VIEW_STEP;  // sólo se renderizan las primeras `viewLimit` filas (rendimiento)
+
+/* ================= Parser CSV ================= */
+/* Camino rápido: si no hay comillas en todo el texto, split directo (muchísimo más veloz).
+   Camino robusto: respeta comillas, comas/; internas y saltos de línea dentro de celdas. */
+function parseDelimited(text, delim) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+
+  if (text.indexOf('"') === -1) {
+    const out = [];
+    const lines = text.split(/\r\n|\n|\r/);
+    for (let li = 0; li < lines.length; li++) {
+      if (lines[li] === "") continue;
+      out.push(lines[li].split(delim));
+    }
+    return out;
+  }
+
+  const out = [];
+  let row = [];
+  const n = text.length;
+  let i = 0;
+  while (true) {
+    let val;
+    if (i < n && text.charCodeAt(i) === 34 /* " */) {
+      i++;
+      let buf = "", start = i;
+      while (i < n) {
+        const cc = text.charCodeAt(i);
+        if (cc === 34) {
+          if (text.charCodeAt(i + 1) === 34) { buf += text.slice(start, i) + '"'; i += 2; start = i; continue; }
+          buf += text.slice(start, i); i++; break;
+        }
+        i++;
+      }
+      val = buf;
+      while (i < n) { const c = text[i]; if (c === delim || c === "\n" || c === "\r") break; i++; }
+    } else {
+      const start = i;
+      while (i < n) { const c = text[i]; if (c === delim || c === "\n" || c === "\r") break; i++; }
+      val = text.slice(start, i);
+    }
+    row.push(val);
+    if (i >= n) { out.push(row); break; }      // fin de archivo tras un campo
+    if (text[i] === delim) { i++; continue; }  // hay más campos en esta fila
+    if (text[i] === "\r") i++;                  // fin de fila (CRLF / LF)
+    if (i < n && text[i] === "\n") i++;
+    out.push(row); row = [];
+    if (i >= n) break;                          // newline final: no añadir fila fantasma
+  }
+  return out;
+}
+
+function firstLine(text) {
+  let start = (text.charCodeAt(0) === 0xFEFF) ? 1 : 0;
+  let nl = text.indexOf("\n", start);
+  if (nl === -1) nl = text.length;
+  let line = text.slice(start, nl);
+  if (line.charCodeAt(line.length - 1) === 13) line = line.slice(0, -1);
+  return line;
+}
+function detectDelimiter(text) {
+  const fl = firstLine(text);
+  const counts = { ",": 0, ";": 0, "\t": 0 };
+  let inQ = false;
+  for (let i = 0; i < fl.length; i++) {
+    const ch = fl[i];
+    if (ch === '"') inQ = !inQ;
+    else if (!inQ && counts.hasOwnProperty(ch)) counts[ch]++;
+  }
+  let best = ",", bestN = counts[","];
+  if (counts[";"] > bestN) { best = ";"; bestN = counts[";"]; }
+  if (counts["\t"] > bestN) { best = "\t"; bestN = counts["\t"]; }
+  return best;
+}
+
+/* ================= Serializar a CSV ================= */
+function csvEscape(v) {
+  v = v == null ? "" : String(v);
+  if (/[",\n\r]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+  return v;
+}
+function toCSV() {
+  const w = columns.length;
+  const parts = new Array(rows.length + 1);
+  parts[0] = columns.map(c => csvEscape(c.name)).join(",");
+  for (let r = 0; r < rows.length; r++) {
+    const src = rows[r], cells = new Array(w);
+    for (let c = 0; c < w; c++) cells[c] = csvEscape(src[c] != null ? src[c] : "");
+    parts[r + 1] = cells.join(",");
+  }
+  return parts.join("\r\n");
+}
+
+/* ================= Carga ================= */
+function loadFromText(text, name) {
+  const delim = detectDelimiter(text);
+  const matrix = parseDelimited(text, delim).filter(r => !(r.length === 1 && r[0] === ""));
+  if (matrix.length === 0) { toast("El archivo está vacío."); return; }
+  const header = matrix[0];
+  const seen = Object.create(null);
+  columns = header.map((h, idx) => {
+    let nm = (h || "").trim() || ("Columna" + (idx + 1));
+    if (seen[nm] != null) { seen[nm]++; nm = nm + "_" + seen[nm]; } else seen[nm] = 0;
+    return { name: nm };
+  });
+  const width = columns.length;
+  rows = new Array(matrix.length - 1);
+  for (let r = 1; r < matrix.length; r++) {
+    const inRow = matrix[r], outRow = new Array(width);
+    for (let c = 0; c < width; c++) outRow[c] = inRow[c] != null ? inRow[c] : "";
+    rows[r - 1] = outRow;
+  }
+  if (name) fileName = name.replace(/\.csv$/i, "") + ".csv";
+  viewLimit = VIEW_STEP;
+  render();
+  toast("Cargado: " + columns.length + " columnas · " + rows.length.toLocaleString() + " filas" +
+        (delim !== "," ? " · delimitador: " + (delim === "\t" ? "tab" : delim) : "") +
+        (rows.length > viewLimit ? " · mostrando las primeras " + viewLimit : ""));
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const big = file.size > 2 * 1024 * 1024;
+  if (big) toastSticky("⏳ Procesando " + (file.size / 1048576).toFixed(1) + " MB…");
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = String(reader.result);
+    // setTimeout para que el "Procesando…" se pinte antes del parseo (síncrono)
+    setTimeout(() => {
+      try { loadFromText(text, file.name); }
+      catch (err) { console.error(err); toast("Error al procesar el archivo: " + err.message); }
+    }, big ? 30 : 0);
+  };
+  reader.onerror = () => toast("No se pudo leer el archivo.");
+  reader.readAsText(file, "UTF-8");
+}
+
+/* ================= Operaciones ================= */
+function addColumn(name) {
+  if (name === null) return; // prompt cancelado
+  name = (name || "").trim() || ("Columna" + (columns.length + 1));
+  const base = name; let k = 1;
+  while (columns.some(c => c.name === name)) name = base + "_" + (++k);
+  columns.push({ name });
+  for (let i = 0; i < rows.length; i++) rows[i].push("");
+  render(); maybeFocusLastHeader();
+}
+function deleteColumn(ci) {
+  if (!confirm('¿Eliminar la columna "' + columns[ci].name + '"?')) return;
+  columns.splice(ci, 1);
+  for (let i = 0; i < rows.length; i++) rows[i].splice(ci, 1);
+  render();
+}
+function moveColumn(ci, dir) {
+  const ni = ci + dir;
+  if (ni < 0 || ni >= columns.length) return;
+  [columns[ci], columns[ni]] = [columns[ni], columns[ci]];
+  for (let i = 0; i < rows.length; i++) { const r = rows[i]; const t = r[ci]; r[ci] = r[ni]; r[ni] = t; }
+  render();
+}
+function addRow() {
+  const idx = rows.length;
+  rows.push(new Array(columns.length).fill(""));
+  if (idx >= viewLimit) {
+    if (rows.length - viewLimit <= VIEW_STEP) viewLimit = rows.length;
+    else toast("Fila #" + rows.length.toLocaleString() + " agregada al final. Usa «Ver todas» para editarla.");
+  }
+  render();
+  if (rows.length <= viewLimit) {
+    const tr = document.querySelector("#bodyRows tr:last-child");
+    if (tr) { const inp = tr.querySelector("td input"); if (inp) inp.focus(); }
+  }
+}
+function deleteRow(ri) { rows.splice(ri, 1); render(); }
+
+/* ================= Render ================= */
+let _focusLastHeader = false;
+function maybeFocusLastHeader() { _focusLastHeader = true; }
+
+function render() {
+  const hasData = columns.length > 0;
+  document.getElementById("empty").style.display = hasData ? "none" : "";
+  document.getElementById("editor").style.display = hasData ? "" : "none";
+  for (const id of ["addColBtn", "addRowBtn", "downloadBtn", "clearBtn"])
+    document.getElementById(id).disabled = !hasData;
+  if (!hasData) return;
+
+  renderHeader();
+  renderViewBar();
+  renderBody();
+  updateStats();
+}
+
+function renderHeader() {
+  const headRow = document.getElementById("headRow");
+  headRow.textContent = "";
+  const corner = document.createElement("th");
+  corner.className = "rownum";
+  corner.textContent = "#";
+  headRow.appendChild(corner);
+
+  columns.forEach((col, ci) => {
+    const th = document.createElement("th");
+    const wrap = document.createElement("div");
+    wrap.className = "colhead";
+
+    const top = document.createElement("div");
+    top.className = "colhead-top";
+    const nameInput = document.createElement("input");
+    nameInput.value = col.name;
+    nameInput.title = "Nombre de la columna";
+    nameInput.addEventListener("input", () => { col.name = nameInput.value; });
+    top.appendChild(nameInput);
+
+    const actions = document.createElement("div");
+    actions.className = "colhead-actions";
+    actions.appendChild(iconBtn("🪄", "Poblar columna en masa (valores fijos, aleatorios, rangos, listas, fechas…)", () => openFillDialog(ci)));
+    actions.appendChild(iconBtn("◀", "Mover a la izquierda", () => moveColumn(ci, -1)));
+    actions.appendChild(iconBtn("▶", "Mover a la derecha", () => moveColumn(ci, +1)));
+    actions.appendChild(iconBtn("🗑", "Eliminar columna", () => deleteColumn(ci), true));
+
+    wrap.appendChild(top); wrap.appendChild(actions);
+    th.appendChild(wrap);
+    headRow.appendChild(th);
+
+    if (_focusLastHeader && ci === columns.length - 1)
+      setTimeout(() => { nameInput.focus(); nameInput.select(); }, 0);
+  });
+  _focusLastHeader = false;
+}
+
+function renderViewBar() {
+  const bar = document.getElementById("viewBar");
+  if (rows.length <= VIEW_STEP) { bar.className = "view-bar hidden"; bar.textContent = ""; return; }
+  bar.className = "view-bar";
+  bar.textContent = "";
+  const shown = Math.min(viewLimit, rows.length);
+  const label = document.createElement("span");
+  label.textContent = "Mostrando " + shown.toLocaleString() + " de " + rows.length.toLocaleString() + " filas";
+  bar.appendChild(label);
+  if (shown < rows.length) {
+    bar.appendChild(barBtn("Ver " + Math.min(VIEW_STEP, rows.length - shown) + " más", () => { viewLimit += VIEW_STEP; render(); }));
+    bar.appendChild(barBtn("Ver 1000 más", () => { viewLimit += 1000; render(); }));
+    bar.appendChild(barBtn("Ver todas ⚠", () => {
+      if (rows.length > 5000 && !confirm("Hay " + rows.length.toLocaleString() + " filas. Mostrarlas todas puede ralentizar o congelar el navegador. ¿Continuar?")) return;
+      viewLimit = rows.length; render();
+    }));
+  }
+  if (shown > VIEW_STEP)
+    bar.appendChild(barBtn("Volver al inicio", () => { viewLimit = VIEW_STEP; render(); document.querySelector(".table-wrap").scrollTop = 0; }));
+  const note = document.createElement("span");
+  note.style.opacity = ".7";
+  note.textContent = "· (todas las filas siguen guardadas; la descarga incluye todo)";
+  bar.appendChild(note);
+}
+
+function renderBody() {
+  const body = document.getElementById("bodyRows");
+  body.textContent = "";
+  const limit = Math.min(viewLimit, rows.length);
+  const W = columns.length;
+  const frag = document.createDocumentFragment();
+  for (let ri = 0; ri < limit; ri++) {
+    const r = rows[ri];
+    const tr = document.createElement("tr");
+
+    const numTd = document.createElement("td");
+    numTd.className = "rownum";
+    const del = document.createElement("button");
+    del.className = "iconbtn danger";
+    del.textContent = (ri + 1).toLocaleString();
+    del.title = "Clic para eliminar esta fila";
+    del.dataset.delrow = ri;
+    numTd.appendChild(del);
+    tr.appendChild(numTd);
+
+    for (let ci = 0; ci < W; ci++) {
+      const td = document.createElement("td");
+      const inp = document.createElement("input");
+      inp.value = r[ci] != null ? r[ci] : "";
+      inp.dataset.ri = ri; inp.dataset.ci = ci;
+      td.appendChild(inp);
+      tr.appendChild(td);
+    }
+    frag.appendChild(tr);
+  }
+  body.appendChild(frag);
+}
+
+function iconBtn(label, title, onClick, danger) {
+  const b = document.createElement("button");
+  b.className = "iconbtn" + (danger ? " danger" : "");
+  b.textContent = label; b.title = title;
+  b.addEventListener("click", onClick);
+  return b;
+}
+function barBtn(label, onClick) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function updateStats() {
+  document.getElementById("stats").textContent =
+    columns.length + " columna" + (columns.length === 1 ? "" : "s") + " · " +
+    rows.length.toLocaleString() + " fila" + (rows.length === 1 ? "" : "s");
+}
+
+/* ===== Event delegation en el cuerpo (rápido: pocos listeners, no por celda) ===== */
+const bodyEl = document.getElementById("bodyRows");
+bodyEl.addEventListener("input", e => {
+  const t = e.target;
+  if (t.tagName !== "INPUT" || t.dataset.ri == null) return;
+  rows[+t.dataset.ri][+t.dataset.ci] = t.value;
+});
+bodyEl.addEventListener("keydown", cellKeyNav);
+bodyEl.addEventListener("click", e => {
+  const btn = e.target.closest && e.target.closest("button[data-delrow]");
+  if (!btn) return;
+  const ri = +btn.dataset.delrow;
+  if (confirm("¿Eliminar la fila " + (ri + 1).toLocaleString() + "?")) deleteRow(ri);
+});
+
+function cellKeyNav(e) {
+  const t = e.target;
+  if (t.tagName !== "INPUT" || t.dataset.ri == null) return;
+  const ri = +t.dataset.ri, ci = +t.dataset.ci;
+  let nr = ri, nc = ci;
+  if (e.key === "Enter") nr = ri + 1;
+  else if (e.key === "Tab") {
+    e.preventDefault();
+    nc = ci + (e.shiftKey ? -1 : 1);
+    if (nc >= columns.length) { nc = 0; nr = ri + 1; }
+    if (nc < 0) { nc = columns.length - 1; nr = ri - 1; }
+  }
+  else if (e.key === "ArrowDown" && e.ctrlKey) nr = ri + 1;
+  else if (e.key === "ArrowUp" && e.ctrlKey) nr = ri - 1;
+  else return;
+  if (nr >= rows.length && (e.key === "Enter" || e.key === "Tab")) { addRow(); return; }
+  if (nr < 0 || nr >= rows.length || nc < 0 || nc >= columns.length) return;
+  if (nr >= viewLimit) { viewLimit = Math.min(rows.length, nr + VIEW_STEP); render(); }
+  const sel = document.querySelector('#bodyRows input[data-ri="' + nr + '"][data-ci="' + nc + '"]');
+  if (sel) { e.preventDefault(); sel.focus(); sel.select(); }
+}
+
+/* ================= Poblar columna en masa ================= */
+let fillTargetCol = -1;
+
+function openFillDialog(ci) {
+  if (rows.length === 0) { alert("Aún no hay filas que poblar. Agrega filas primero con «＋ Fila» (o sube un CSV)."); return; }
+  fillTargetCol = ci;
+  document.getElementById("fillTitle").textContent = 'Poblar columna "' + columns[ci].name + '"';
+  const modeSel = document.getElementById("fillMode");
+  modeSel.value = "fixed";
+  renderFillFields("fixed");
+  const allRadio = document.querySelector('input[name="fillScope"][value="all"]');
+  if (allRadio) allRadio.checked = true;
+  document.getElementById("fillModal").style.display = "flex";
+  setTimeout(() => { const f = document.querySelector("#fillFields input, #fillFields textarea, #fillFields select"); if (f) f.focus(); }, 0);
+}
+function closeFillDialog() { document.getElementById("fillModal").style.display = "none"; fillTargetCol = -1; }
+
+function renderFillFields(mode) {
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  let html = "";
+  switch (mode) {
+    case "fixed":
+      html = '<label>Valor</label><input id="f_value" type="text" placeholder="texto que irá en todas las celdas">';
+      break;
+    case "seq":
+      html =
+        '<div class="row2"><div><label>Inicio</label><input id="f_start" type="number" value="1"></div>' +
+        '<div><label>Incremento</label><input id="f_step" type="number" value="1"></div></div>' +
+        '<div class="row2"><div><label>Prefijo (opcional)</label><input id="f_prefix" type="text" placeholder="ej: ID-"></div>' +
+        '<div><label>Sufijo (opcional)</label><input id="f_suffix" type="text"></div></div>' +
+        '<label>Rellenar el número con ceros a la izquierda — ancho (0 = sin relleno)</label>' +
+        '<input id="f_pad" type="number" value="0" min="0">' +
+        '<p class="note">El conteo (1, 2, 3…) se aplica sobre las filas que se rellenan.</p>';
+      break;
+    case "randint":
+      html = '<div class="row2"><div><label>Mínimo</label><input id="f_min" type="number" value="1"></div>' +
+             '<div><label>Máximo</label><input id="f_max" type="number" value="100"></div></div>' +
+             '<p class="note">Ambos extremos incluidos.</p>';
+      break;
+    case "randfloat":
+      html = '<div class="row2"><div><label>Mínimo</label><input id="f_min" type="number" value="0" step="any"></div>' +
+             '<div><label>Máximo</label><input id="f_max" type="number" value="1" step="any"></div>' +
+             '<div><label>Decimales</label><input id="f_dec" type="number" value="2" min="0" max="12"></div></div>';
+      break;
+    case "list":
+      html = '<label>Valores</label>' +
+             '<textarea id="f_list" placeholder="Uno por línea — o, si va todo en una línea, separados por comas:&#10;rojo&#10;verde&#10;azul"></textarea>' +
+             '<label>¿Cómo elegir?</label><select id="f_listmode"><option value="random">Al azar</option><option value="cycle">En orden, repitiendo en bucle</option></select>';
+      break;
+    case "dateseq":
+      html = '<div class="row2"><div><label>Desde</label><input id="f_datestart" type="date" value="' + today + '"></div>' +
+             '<div><label>Paso (días)</label><input id="f_datestep" type="number" value="1"></div></div>' +
+             '<p class="note">Formato de salida: AAAA-MM-DD.</p>';
+      break;
+    case "daterand":
+      html = '<div class="row2"><div><label>Desde</label><input id="f_datefrom" type="date" value="' + today + '"></div>' +
+             '<div><label>Hasta</label><input id="f_dateto" type="date" value="' + today + '"></div></div>' +
+             '<p class="note">Formato de salida: AAAA-MM-DD.</p>';
+      break;
+    case "clear":
+      html = '<p class="note">Se borrará el contenido de las celdas indicadas. La columna en sí no se elimina.</p>';
+      break;
+  }
+  document.getElementById("fillFields").innerHTML = html;
+}
+
+function parseDateInput(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], da = +m[3];
+  const d = new Date(y, mo - 1, da);
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return null;
+  return d;
+}
+function fmtDate(d) {
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function getFillOpts(mode) {
+  const val = id => { const el = document.getElementById(id); return el ? el.value : ""; };
+  const num = (id, d) => { const x = parseFloat(val(id)); return isNaN(x) ? d : x; };
+  switch (mode) {
+    case "fixed": return { value: val("f_value") };
+    case "seq": return {
+      start: num("f_start", 1), step: num("f_step", 1),
+      prefix: val("f_prefix"), suffix: val("f_suffix"),
+      pad: Math.max(0, Math.floor(num("f_pad", 0)))
+    };
+    case "randint": { let mn = Math.round(num("f_min", 1)), mx = Math.round(num("f_max", 100)); if (mn > mx) { const t = mn; mn = mx; mx = t; } return { min: mn, max: mx }; }
+    case "randfloat": { let mn = num("f_min", 0), mx = num("f_max", 1); if (mn > mx) { const t = mn; mn = mx; mx = t; } let d = Math.floor(num("f_dec", 2)); d = Math.min(12, Math.max(0, d)); return { min: mn, max: mx, dec: d }; }
+    case "list": {
+      const raw = val("f_list");
+      let items = /\r?\n/.test(raw) ? raw.split(/\r?\n/) : raw.split(",");
+      items = items.map(s => s.trim()).filter(s => s.length > 0);
+      return { items, listmode: val("f_listmode") || "random" };
+    }
+    case "dateseq": return { start: parseDateInput(val("f_datestart")), step: Math.floor(num("f_datestep", 1)) || 1 };
+    case "daterand": { let a = parseDateInput(val("f_datefrom")), b = parseDateInput(val("f_dateto")); if (a && b && a > b) { const t = a; a = b; b = t; } return { from: a, to: b }; }
+    default: return {};
+  }
+}
+
+function computeFillValue(mode, o, i) {
+  switch (mode) {
+    case "fixed": return o.value;
+    case "clear": return "";
+    case "seq": {
+      let n = o.start + i * o.step;
+      n = Math.round(n * 1e10) / 1e10;        // limpia ruido de coma flotante
+      let s = String(n);
+      if (o.pad > 0 && /^-?\d+$/.test(s)) {
+        const neg = s.charAt(0) === "-"; if (neg) s = s.slice(1);
+        s = s.padStart(o.pad, "0"); if (neg) s = "-" + s;
+      }
+      return o.prefix + s + o.suffix;
+    }
+    case "randint": return String(Math.floor(Math.random() * (o.max - o.min + 1)) + o.min);
+    case "randfloat": return (Math.random() * (o.max - o.min) + o.min).toFixed(o.dec);
+    case "list": return o.listmode === "cycle" ? o.items[i % o.items.length] : o.items[(Math.random() * o.items.length) | 0];
+    case "dateseq": return fmtDate(new Date(o.start.getFullYear(), o.start.getMonth(), o.start.getDate() + i * o.step));
+    case "daterand": {
+      const span = Math.max(0, Math.round((o.to - o.from) / 86400000));
+      const off = Math.floor(Math.random() * (span + 1));
+      return fmtDate(new Date(o.from.getFullYear(), o.from.getMonth(), o.from.getDate() + off));
+    }
+    default: return "";
+  }
+}
+
+function applyFill(ci, mode, opts, scope) {
+  let counter = 0, changed = 0;
+  for (let ri = 0; ri < rows.length; ri++) {
+    if (scope === "empty") {
+      const cur = rows[ri][ci];
+      if (cur != null && String(cur).trim() !== "") continue;
+    }
+    rows[ri][ci] = computeFillValue(mode, opts, counter);
+    counter++; changed++;
+  }
+  render();
+  toast('Columna "' + columns[ci].name + '": ' + changed.toLocaleString() + " celda" + (changed === 1 ? "" : "s") + " actualizada" + (changed === 1 ? "" : "s") + ".");
+}
+
+document.getElementById("fillMode").addEventListener("change", e => renderFillFields(e.target.value));
+document.getElementById("fillCancel").addEventListener("click", closeFillDialog);
+document.getElementById("fillModal").addEventListener("mousedown", e => { if (e.target.id === "fillModal") closeFillDialog(); });
+document.getElementById("fillModal").addEventListener("keydown", e => {
+  if (e.key === "Escape") { e.preventDefault(); closeFillDialog(); }
+  else if (e.key === "Enter" && e.target.tagName !== "TEXTAREA") { e.preventDefault(); document.getElementById("fillApply").click(); }
+});
+document.getElementById("fillApply").addEventListener("click", () => {
+  if (fillTargetCol < 0 || fillTargetCol >= columns.length) { closeFillDialog(); return; }
+  if (rows.length === 0) { alert("No hay filas que poblar."); return; }
+  const mode = document.getElementById("fillMode").value;
+  const opts = getFillOpts(mode);
+  if (mode === "list" && opts.items.length === 0) { alert("Escribe al menos un valor en la lista."); return; }
+  if (mode === "dateseq" && !opts.start) { alert("Indica una fecha de inicio válida."); return; }
+  if (mode === "daterand" && (!opts.from || !opts.to)) { alert("Indica las dos fechas."); return; }
+  const checked = document.querySelector('input[name="fillScope"]:checked');
+  const scope = checked ? checked.value : "all";
+  const ci = fillTargetCol;
+  closeFillDialog();
+  applyFill(ci, mode, opts, scope);
+});
+
+/* ================= Descargar ================= */
+function download() {
+  const go = () => {
+    const csv = toCSV();
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = fileName || "datos.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Descargado: " + a.download + " (" + rows.length.toLocaleString() + " filas)");
+  };
+  if (rows.length > 5000) { toastSticky("⏳ Generando CSV…"); setTimeout(go, 30); }
+  else go();
+}
+
+/* ================= Toast ================= */
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 3000);
+}
+function toastSticky(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+}
+
+/* ================= Eventos UI ================= */
+document.getElementById("fileInput").addEventListener("change", e => {
+  handleFile(e.target.files[0]); e.target.value = "";
+});
+document.getElementById("addColBtn").addEventListener("click", () => addColumn(promptColName()));
+document.getElementById("addColBtn2").addEventListener("click", () => addColumn(promptColName()));
+document.getElementById("addRowBtn").addEventListener("click", addRow);
+document.getElementById("addRowBtn2").addEventListener("click", addRow);
+document.getElementById("downloadBtn").addEventListener("click", download);
+document.getElementById("clearBtn").addEventListener("click", () => {
+  if (confirm("¿Vaciar todo y empezar de nuevo?")) { columns = []; rows = []; viewLimit = VIEW_STEP; render(); }
+});
+function promptColName() {
+  const n = prompt("Nombre de la nueva columna:", "Columna" + (columns.length + 1));
+  return n == null ? null : n;
+}
+
+/* Drag & drop */
+const emptyZone = document.getElementById("empty");
+["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+    e.preventDefault(); emptyZone.classList.add("drag");
+  }
+}));
+["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => {
+  if (ev === "dragleave" && e.relatedTarget) return;
+  emptyZone.classList.remove("drag");
+}));
+document.addEventListener("drop", e => {
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+    e.preventDefault();
+    const f = Array.from(e.dataTransfer.files).find(f => /\.csv$/i.test(f.name)) || e.dataTransfer.files[0];
+    handleFile(f);
+  }
+});
+
+/* Ctrl+S = descargar */
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && columns.length) { e.preventDefault(); download(); }
+});
+
+render();
+</script>
+</body>
+</html>
